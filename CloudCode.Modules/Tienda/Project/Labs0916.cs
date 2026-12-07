@@ -114,22 +114,47 @@ public sealed partial class TiendaModule
     }
 
     [CloudCodeFunction("SincronizarTrofeos")]
-    public async Task<object> SincronizarTrofeos(IExecutionContext context)
+    public async Task<ResultadoLeaderboard> SincronizarTrofeos(IExecutionContext context, string? leaderboardId = null)
     {
-        if (string.IsNullOrWhiteSpace(context.PlayerId)) throw new Exception("Inicia sesión antes de sincronizar.");
+        if (string.IsNullOrWhiteSpace(context.PlayerId))
+            return ResultadoLeaderboard.Error(NormalizeLeaderboardId(leaderboardId), "Inicia sesión antes de sincronizar trofeos.");
+        var id = NormalizeLeaderboardId(leaderboardId);
         var progress = await ReadProtected<ProgresoJugador>(context, "progreso") ?? new ProgresoJugador();
-        var saved = await _api.Leaderboards.AddLeaderboardPlayerScoreAsync(context, context.ServiceToken,
-            Guid.Parse(context.ProjectId), "trofeos", context.PlayerId!, new AddLeaderboardScore(progress.Trofeos));
-        return new { playerId = context.PlayerId, score = progress.Trofeos, saved.Data };
+        try
+        {
+            await _api.Leaderboards.AddLeaderboardPlayerScoreAsync(context, context.ServiceToken,
+                Guid.Parse(context.ProjectId), id, context.PlayerId!, new AddLeaderboardScore(progress.Trofeos));
+            return ResultadoLeaderboard.Ok(id, progress.Trofeos, "Trofeos sincronizados desde progreso protegido.");
+        }
+        catch (ApiException ex) when (IsLeaderboardMissing(ex))
+        {
+            _logger.LogWarning(ex, "No existe el leaderboard {LeaderboardId}; crea ese ID en el Dashboard.", id);
+            return ResultadoLeaderboard.Error(id, $"No existe el leaderboard '{id}'. Créalo en Unity Dashboard > Leaderboards (Integer, orden descendente) o configura el ID correcto en Labs09To16Client.");
+        }
     }
 
     [CloudCodeFunction("ConsultarTrofeos")]
-    public async Task<object> ConsultarTrofeos(IExecutionContext context)
+    public async Task<ResultadoLeaderboard> ConsultarTrofeos(IExecutionContext context, string? leaderboardId = null)
     {
-        var page = await _api.Leaderboards.GetLeaderboardScoresAsync(context, context.AccessToken,
-            Guid.Parse(context.ProjectId), "trofeos", false, 0, 25);
-        return page.Data;
+        var id = NormalizeLeaderboardId(leaderboardId);
+        try
+        {
+            var page = await _api.Leaderboards.GetLeaderboardScoresAsync(context, context.AccessToken,
+                Guid.Parse(context.ProjectId), id, false, 0, 25);
+            return ResultadoLeaderboard.Ok(id, null, "Ranking consultado.", JsonConvert.SerializeObject(page.Data));
+        }
+        catch (ApiException ex) when (IsLeaderboardMissing(ex))
+        {
+            _logger.LogWarning(ex, "No existe el leaderboard {LeaderboardId}; no se pudo consultar.", id);
+            return ResultadoLeaderboard.Error(id, $"No existe el leaderboard '{id}'. Créalo en Unity Dashboard > Leaderboards (Integer, orden descendente) o configura el ID correcto en Labs09To16Client.");
+        }
     }
+
+    private static string NormalizeLeaderboardId(string? leaderboardId) =>
+        string.IsNullOrWhiteSpace(leaderboardId) ? DefaultLeaderboardId : leaderboardId.Trim();
+
+    private static bool IsLeaderboardMissing(ApiException exception) =>
+        exception.Response?.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity;
 
     private static int ToInt(object? value, int fallback)
     {
@@ -144,6 +169,21 @@ public sealed partial class TiendaModule
         if (token.Type == JTokenType.String) token = JToken.Parse(token.Value<string>() ?? "{}");
         return token.ToObject<DefensaPublica>() ?? new DefensaPublica();
     }
+}
+
+public sealed class ResultadoLeaderboard
+{
+    [JsonProperty("exito")] public bool Exito { get; set; }
+    [JsonProperty("leaderboardId")] public string LeaderboardId { get; set; } = "";
+    [JsonProperty("score")] public int? Score { get; set; }
+    [JsonProperty("mensaje")] public string Mensaje { get; set; } = "";
+    [JsonProperty("datosJson")] public string DatosJson { get; set; } = "";
+
+    public static ResultadoLeaderboard Ok(string id, int? score, string mensaje, string datos = "") =>
+        new() { Exito = true, LeaderboardId = id, Score = score, Mensaje = mensaje, DatosJson = datos };
+
+    public static ResultadoLeaderboard Error(string id, string mensaje) =>
+        new() { Exito = false, LeaderboardId = id, Mensaje = mensaje };
 }
 
 public sealed class RivalPublico

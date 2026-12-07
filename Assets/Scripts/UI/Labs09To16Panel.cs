@@ -91,9 +91,19 @@ namespace Cloud2026.UI
         public void Ranking() => Run("Actualizar y consultar ranking", async () =>
         {
             RequireSession();
-            await labs.SincronizarTrofeosAsync();
+            var sync = await labs.SincronizarTrofeosAsync();
+            if (sync == null || !sync.Exito)
+            {
+                Show(sync?.Mensaje ?? "Cloud Code no devolvió el resultado de sincronización.");
+                return;
+            }
             var page = await labs.ConsultarRankingAsync();
-            Show("Ranking trofeos actualizado\n" + JsonUtility.ToJson(page, true));
+            if (page == null || !page.Exito)
+            {
+                Show(page?.Mensaje ?? "Cloud Code no devolvió el resultado del ranking.");
+                return;
+            }
+            Show($"Ranking '{page.LeaderboardId}' actualizado · score propio={sync.Score}\n{page.Mensaje}\n{page.DatosJson}");
         });
 
         public void LiveOps() => Run("Leer Remote Config / LiveOps", async () =>

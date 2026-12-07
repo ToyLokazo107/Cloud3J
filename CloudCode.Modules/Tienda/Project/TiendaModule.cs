@@ -23,6 +23,7 @@ public sealed partial class TiendaModule
     private const string ProgressKey = "progreso";
     private const string LastFightKey = "ultimo_combate";
     private const string DemoRivalId = "demo_publico";
+    private const string DefaultLeaderboardId = "trofeos";
     private const int MaxOperations = 20;
     private readonly IGameApiClient _api;
     private readonly ILogger<TiendaModule> _logger;
@@ -227,7 +228,7 @@ public sealed partial class TiendaModule
             _logger.LogInformation("Combate {Rival} resuelto para {PlayerId}; victoria={Victoria}", idRival, context.PlayerId, fight.Victoria);
             try
             {
-                await _api.Leaderboards.AddLeaderboardPlayerScoreAsync(context, context.ServiceToken, Guid.Parse(context.ProjectId), "trofeos", context.PlayerId!, new Unity.Services.Leaderboards.Model.AddLeaderboardScore(progress.Trofeos));
+                await _api.Leaderboards.AddLeaderboardPlayerScoreAsync(context, context.ServiceToken, Guid.Parse(context.ProjectId), DefaultLeaderboardId, context.PlayerId!, new Unity.Services.Leaderboards.Model.AddLeaderboardScore(progress.Trofeos));
             }
             catch (Exception leaderboardError)
             {

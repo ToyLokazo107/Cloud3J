@@ -6,8 +6,6 @@ using Unity.Services.CloudCode;
 using Unity.Services.CloudSave;
 using Unity.Services.CloudSave.Models;
 using Unity.Services.CloudSave.Models.Data.Player;
-using Unity.Services.Leaderboards;
-using Unity.Services.Leaderboards.Models;
 using Unity.Services.RemoteConfig;
 using UnityEngine;
 
@@ -25,8 +23,10 @@ namespace Cloud2026.Services
 
     public sealed class Labs09To16Client : MonoBehaviour
     {
-        public const string LeaderboardId = "trofeos";
+        public const string DefaultLeaderboardId = "trofeos";
         public const string ReceiptSetKey = "labs13.analytics.receipts";
+        [SerializeField] private string leaderboardId = DefaultLeaderboardId;
+        public string LeaderboardId => string.IsNullOrWhiteSpace(leaderboardId) ? DefaultLeaderboardId : leaderboardId.Trim();
 
         public async Task PublicarDefensaAsync(string displayName, int nivel, int trofeos, List<string> equipo)
         {
@@ -82,8 +82,9 @@ namespace Cloud2026.Services
                    details.Contains("Bad Request", StringComparison.OrdinalIgnoreCase);
         }
 
-        public Task SincronizarTrofeosAsync() =>
-            CloudCodeService.Instance.CallModuleEndpointAsync<object>("Tienda", "SincronizarTrofeos", new Dictionary<string, object>());
+        public Task<ResultadoLeaderboardCliente> SincronizarTrofeosAsync() =>
+            CloudCodeService.Instance.CallModuleEndpointAsync<ResultadoLeaderboardCliente>("Tienda", "SincronizarTrofeos",
+                new Dictionary<string, object> { ["leaderboardId"] = LeaderboardId });
 
         public async Task<string> LeerLiveOpsAsync()
         {
@@ -96,8 +97,9 @@ namespace Cloud2026.Services
                    "\nliveops_overrides=" + config.GetJson("liveops_overrides", "{\"activo\":false}");
         }
 
-        public Task<LeaderboardScoresPage> ConsultarRankingAsync() =>
-            LeaderboardsService.Instance.GetScoresAsync(LeaderboardId);
+        public Task<ResultadoLeaderboardCliente> ConsultarRankingAsync() =>
+            CloudCodeService.Instance.CallModuleEndpointAsync<ResultadoLeaderboardCliente>("Tienda", "ConsultarTrofeos",
+                new Dictionary<string, object> { ["leaderboardId"] = LeaderboardId });
 
         public bool TryRecordReceipt(string receiptId)
         {
@@ -134,6 +136,16 @@ namespace Cloud2026.Services
                 return false;
             }
         }
+    }
+
+    [Serializable]
+    public sealed class ResultadoLeaderboardCliente
+    {
+        [JsonProperty("exito")] public bool Exito;
+        [JsonProperty("leaderboardId")] public string LeaderboardId = "";
+        [JsonProperty("score")] public int? Score;
+        [JsonProperty("mensaje")] public string Mensaje = "";
+        [JsonProperty("datosJson")] public string DatosJson = "";
     }
 
     [Serializable]
